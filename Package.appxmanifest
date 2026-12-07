@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX(appx) 패키지용 매니페스트. 평소 빌드(WindowsPackageType=None, 실행 파일 배포)에서는 쓰지 않는다.
+  패키지 만들기: README 의 "Building the MSIX package" 참고 (WindowsPackageType=MSIX 로 publish).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap5 rescap desktop desktop6 com">
+
+  <!-- Publisher 는 서명 인증서의 주체(Subject)와 같아야 한다. -->
+  <Identity Name="LMSView" Publisher="CN=LMS View Dev" Version="1.1.1.0" />
+
+  <Properties>
+    <DisplayName>LMS View</DisplayName>
+    <PublisherDisplayName>LMS View</PublisherDisplayName>
+    <Logo>Assets\Package\StoreLogo.png</Logo>
+    <!-- 설정·토큰·캐시를 실행 파일 버전과 같은 %LOCALAPPDATA%\LearningXViewer 에 쓰고,
+         Claude Desktop 설정 파일(%APPDATA%\Claude) 같은 패키지 밖 파일도 실제 위치에 쓰도록 가상화를 끈다. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="ko-KR" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="LMS View"
+        Description="LearningX 2.0 (Canvas) LMS의 과목·공지·과제·강의 영상·성적·일정을 한 곳에서"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Package\Square150x150Logo.png"
+        Square44x44Logo="Assets\Package\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Package\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\Package\SplashScreen.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- MCP 등록용 실행 별칭 (lmsview.exe 에 mcp 인자를 붙여 실행) -->
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="lmsview.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+
+        <!-- Windows 시작 시 자동 실행 (설정 → 일반 → 시작). 기본은 꺼짐, 앱에서 켠다. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="LMSViewStartup" Enabled="false" DisplayName="LMS View" />
+        </uap5:Extension>
+
+        <!-- 테마 파일(.lvtheme)을 두 번 누르면 앱에서 불러온다 -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="lvtheme">
+            <uap:DisplayName>LMS View 테마</uap:DisplayName>
+            <uap:Logo>Assets\Package\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.lvtheme</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+
+        <!-- 알림을 눌렀을 때 앱을 깨우는 COM 등록 (Windows App SDK AppNotificationManager) -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="6C2F5E1A-8B3D-4E77-9A41-2D7B0C58E913" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="LMSView.exe" Arguments="----AppNotificationActivated:" DisplayName="LMS View 알림">
+              <com:Class Id="6C2F5E1A-8B3D-4E77-9A41-2D7B0C58E913" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="LMSView.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="LMS View">
+
+    <Grid x:Name="RootGrid">
+        <!-- 토큰 등록 전: 로그인 화면 -->
+        <ContentControl x:Name="LoginHost"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
+                        IsTabStop="False"
+                        Visibility="Collapsed" />
+
+        <!-- 등록 후: 사이드바 + 상세 -->
+        <NavigationView x:Name="Nav"
+                        PaneDisplayMode="Left"
+                        OpenPaneLength="264"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="True"
+                        IsTitleBarAutoPaddingEnabled="False"
+                        SelectionChanged="Nav_SelectionChanged"
+                        Visibility="Collapsed">
+            <NavigationView.PaneFooter>
+                <ContentControl x:Name="FooterHost"
+                                HorizontalContentAlignment="Stretch"
+                                IsTabStop="False" />
+            </NavigationView.PaneFooter>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 사용자 배경 이미지 (설정 → 일반 → 테마). 머리글과 내용 뒤 전체에 깐다. -->
+                <Image x:Name="BackgroundImage"
+                       Grid.RowSpan="2"
+                       Stretch="UniformToFill"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False"
+                       Visibility="Collapsed" />
+
+                <Grid x:Name="HeaderBar" Padding="16,10,12,8" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="BackButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="Back_Click"
+                            Visibility="Collapsed"
+                            ToolTipService.ToolTip="뒤로 (Alt+←)">
+                        <!-- 버튼 이름·툴팁은 MainWindow.ApplyTexts() 가 화면 언어로 다시 넣는다 --> 
+                        <FontIcon Glyph="&#xE72B;" FontSize="16" />
+                    </Button>
+
+                    <TextBlock x:Name="TitleText"
+                               Grid.Column="1"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+
+                    <StackPanel x:Name="ToolbarHost"
+                                Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center" />
+
+                    <!-- 머리글 오른쪽: 테두리 없는 같은 크기의 아이콘 버튼. 이름은 툴팁으로. -->
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button x:Name="LmsButton" Style="{StaticResource IconButtonStyle}" Click="Lms_Click"
+                                ToolTipService.ToolTip="LMS 가기 (Ctrl+Shift+L)"
+                                AutomationProperties.Name="LMS 가기">
+                            <FontIcon Glyph="&#xE774;" FontSize="16" />
+                        </Button>
+                        <Button x:Name="RefreshButton" Style="{StaticResource IconButtonStyle}" Click="Refresh_Click"
+                                ToolTipService.ToolTip="새로고침 (Ctrl+R)"
+                                AutomationProperties.Name="새로고침">
+                            <Grid>
+                                <FontIcon x:Name="RefreshIcon" Glyph="&#xE72C;" FontSize="16" />
+                                <ProgressRing x:Name="RefreshRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                            </Grid>
+                        </Button>
+                        <Button x:Name="MoreButton" Style="{StaticResource IconButtonStyle}"
+                                ToolTipService.ToolTip="더 보기"
+                                AutomationProperties.Name="더 보기">
+                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem x:Name="IcsItem" Text="다가오는 마감 .ics 내보내기…" Click="ExportIcs_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE787;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="DownloadsItem" Text="다운로드 폴더 열기" Click="OpenDownloads_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8B7;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem x:Name="QuitItem" Text="종료" Click="Quit_Click" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <ContentControl x:Name="ContentHost"
+                                Grid.Row="1"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"
+                                IsTabStop="False" />
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

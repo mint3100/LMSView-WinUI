@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>블록 쌓기</title>
+<style>
+  :root {
+    --bg: #17181c; --panel: #202227; --line: #2c2f36; --text: #e8e9ec; --dim: #8b8f98; --accent: #18A2C1;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f3f3f3; --panel: #ffffff; --line: #e3e4e8; --text: #1b1c20; --dim: #6b6f78; --accent: #0f86a3; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font-family: "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", sans-serif; user-select: none; overflow: hidden; }
+  .wrap { height: 100%; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 16px; }
+  .side { width: 128px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .label { font-size: 11px; color: var(--dim); letter-spacing: .04em; margin-bottom: 4px; }
+  .value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .board { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+  canvas { display: block; }
+  .keys { font-size: 11px; color: var(--dim); line-height: 1.7; }
+  .keys b { color: var(--text); font-weight: 600; }
+  .overlay { position: absolute; inset: 6px; display: none; flex-direction: column; align-items: center; justify-content: center;
+             gap: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: 8px; text-align: center; }
+  .overlay.show { display: flex; }
+  .overlay h1 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; color: var(--dim); font-size: 13px; }
+  button { font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px;
+           padding: 8px 18px; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <div class="card"><div class="label">홀드 (C)</div><canvas id="hold" width="104" height="72"></canvas></div>
+    <div class="card"><div class="label">점수</div><div class="value" id="score">0</div></div>
+    <div class="card"><div class="label">줄</div><div class="value" id="lines">0</div></div>
+    <div class="card"><div class="label">레벨</div><div class="value" id="level">1</div></div>
+    <div class="card"><div class="label">최고 기록</div><div class="value" id="best">0</div></div>
+  </div>
+
+  <div class="board">
+    <canvas id="game" width="300" height="600"></canvas>
+    <div class="overlay show" id="overlay">
+      <h1 id="ovTitle">블록 쌓기</h1>
+      <p id="ovText">줄을 가득 채우면 사라집니다.<br>시험 공부 사이에 잠깐만!</p>
+      <button id="ovButton">시작 (Enter)</button>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card"><div class="label">다음</div><canvas id="next" width="104" height="216"></canvas></div>
+    <div class="card keys">
+      <b>← →</b> 이동<br>
+      <b>↓</b> 천천히 내리기<br>
+      <b>↑ / X</b> 오른쪽 회전<br>
+      <b>Z</b> 왼쪽 회전<br>
+      <b>Space</b> 바로 내리기<br>
+      <b>C</b> 홀드 · <b>P</b> 일시정지
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const COLS = 10, ROWS = 20, SIZE = 30;
+  const game = document.getElementById('game'), ctx = game.getContext('2d');
+  const nextCtx = document.getElementById('next').getContext('2d');
+  const holdCtx = document.getElementById('hold').getContext('2d');
+  const $ = id => document.getElementById(id);
+
+  // 블록 일곱 가지 (모양은 4x4 안의 칸 좌표). 색은 LMS View 과목 팔레트.
+  const SHAPES = {
+    I: { color: '#3B82F6', cells: [[0,1],[1,1],[2,1],[3,1]] },
+    O: { color: '#F59E0B', cells: [[1,0],[2,0],[1,1],[2,1]] },
+    T: { color: '#8B5CF6', cells: [[1,0],[0,1],[1,1],[2,1]] },
+    S: { color: '#10B981', cells: [[1,0],[2,0],[0,1],[1,1]] },
+    Z: { color: '#EF4444', cells: [[0,0],[1,0],[1,1],[2,1]] },
+    J: { color: '#6366F1', cells: [[0,0],[0,1],[1,1],[2,1]] },
+    L: { color: '#F97316', cells: [[2,0],[0,1],[1,1],[2,1]] },
+  };
+  const KINDS = Object.keys(SHAPES);
+
+  let board, piece, queue, hold, holdUsed, score, lines, level, dropTimer, lastTime, state, best;
+  best = Number(localStorage.getItem('lmsview.blocks.best') || 0);
+  $('best').textContent = best;
+
+  function emptyBoard() { return Array.from({ length: ROWS }, () => Array(COLS).fill(null)); }
+
+  // 일곱 가지를 한 묶음씩 섞어서 낸다 (같은 블록이 너무 오래 안 나오는 일을 막음)
+  function refill() {
+    const bag = KINDS.slice();
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    queue.push(...bag);
+  }
+
+  function spawn(kind) {
+    if (queue.length < 7) refill();
+    const k = kind || queue.shift();
+    const p = { kind: k, cells: SHAPES[k].cells.map(c => c.slice()), x: 3, y: k === 'I' ? -1 : 0 };
+    if (collides(p, 0, 0, p.cells)) { gameOver(); return null; }
+    return p;
+  }
+
+  function collides(p, dx, dy, cells) {
+    return cells.some(([cx, cy]) => {
+      const x = p.x + cx + dx, y = p.y + cy + dy;
+      return x < 0 || x >= COLS || y >= ROWS || (y >= 0 && board[y][x]);
+    });
+  }
+
+  function rotated(p, dir) {
+    if (p.kind === 'O') return p.cells.map(c => c.slice());
+    const n = p.kind === 'I' ? 4 : 3;
+    return p.cells.map(([x, y]) => dir > 0 ? [n - 1 - y, x] : [y, n - 1 - x]);
+  }
+
+  function rotate(dir) {
+    const cells = rotated(piece, dir);
+    // 벽에 붙어 있을 때 옆으로 조금 밀어서라도 회전 (간단한 벽 차기)
+    for (const [kx, ky] of [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1]]) {
+      if (!collides(piece, kx, ky, cells)) { piece.cells = cells; piece.x += kx; piece.y += ky; return; }
+    }
+  }
+
+  function move(dx) { if (!collides(piece, dx, 0, piece.cells)) piece.x += dx; }
+
+  function softDrop() {
+    if (!collides(piece, 0, 1, piece.cells)) { piece.y++; score += 1; updateHud(); return true; }
+    lock();
+    return false;
+  }
+
+  // 시간이 지나 저절로 한 칸 내려갈 때 (점수 없음)
+  function gravity() {
+    if (!collides(piece, 0, 1, piece.cells)) piece.y++;
+    else lock();
+  }
+
+  function hardDrop() {
+    let n = 0;
+    while (!collides(piece, 0, 1, piece.cells)) { piece.y++; n++; }
+    score += n * 2;
+    updateHud();
+    lock();
+  }
+
+  function lock() {
+    for (const [cx, cy] of piece.cells) {
+      const y = piece.y + cy;
+      if (y < 0) { gameOver(); return; }
+      board[y][piece.x + cx] = SHAPES[piece.kind].color;
+    }
+    clearLines();
+    holdUsed = false;
+    piece = spawn();
+  }
+
+  function clearLines() {
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (board[y].every(c => c)) { board.splice(y, 1); board.unshift(Array(COLS).fill(null)); cleared++; y++; }
+    }
+    if (!cleared) return;
+    score += [0, 100, 300, 500, 800][cleared] * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    updateHud();
+  }
+
+  function holdPiece() {
+    if (holdUsed) return;
+    const current = piece.kind;
+    piece = hold ? spawn(hold) : spawn();
+    hold = current;
+    holdUsed = true;
+  }
+
+  function ghostY() {
+    let dy = 0;
+    while (!collides(piece, 0, dy + 1, piece.cells)) dy++;
+    return piece.y + dy;
+  }
+
+  function interval() { return Math.max(70, 800 * Math.pow(0.85, level - 1)); }
+
+  function updateHud() {
+    $('score').textContent = score; $('lines').textContent = lines; $('level').textContent = level;
+    if (score > best) { best = score; $('best').textContent = best; localStorage.setItem('lmsview.blocks.best', best); }
+  }
+
+  // ---- 그리기 ----
+  function cell(c, x, y, color, size, alpha = 1) {
+    c.globalAlpha = alpha;
+    c.fillStyle = color;
+    const r = Math.max(3, size * 0.18), s = size - 2, px = x + 1, py = y + 1;
+    c.beginPath();
+    c.moveTo(px + r, py); c.arcTo(px + s, py, px + s, py + s, r); c.arcTo(px + s, py + s, px, py + s, r);
+    c.arcTo(px, py + s, px, py, r); c.arcTo(px, py, px + s, py, r); c.closePath(); c.fill();
+    c.globalAlpha = alpha * 0.25; c.fillStyle = '#fff';
+    c.fillRect(px + 3, py + 3, s - 6, Math.max(2, s * 0.18));
+    c.globalAlpha = 1;
+  }
+
+  function drawPreview(c, kind, w, h, oy = 0) {
+    if (!kind) return;
+    const cells = SHAPES[kind].cells, size = 20;
+    const xs = cells.map(p => p[0]), ys = cells.map(p => p[1]);
+    const bw = (Math.max(...xs) - Math.min(...xs) + 1) * size, bh = (Math.max(...ys) - Math.min(...ys) + 1) * size;
+    const ox = (w - bw) / 2 - Math.min(...xs) * size, oyy = oy + (h - bh) / 2 - Math.min(...ys) * size;
+    for (const [x, y] of cells) cell(c, ox + x * size, oyy + y * size, SHAPES[kind].color, size);
+  }
+
+  function draw() {
+    const css = getComputedStyle(document.documentElement);
+    ctx.clearRect(0, 0, game.width, game.height);
+    ctx.strokeStyle = css.getPropertyValue('--line'); ctx.lineWidth = 1;
+    for (let x = 1; x < COLS; x++) { ctx.beginPath(); ctx.moveTo(x * SIZE + .5, 0); ctx.lineTo(x * SIZE + .5, ROWS * SIZE); ctx.stroke(); }
+    for (let y = 1; y < ROWS; y++) { ctx.beginPath(); ctx.moveTo(0, y * SIZE + .5); ctx.lineTo(COLS * SIZE, y * SIZE + .5); ctx.stroke(); }
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (board[y][x]) cell(ctx, x * SIZE, y * SIZE, board[y][x], SIZE);
+    if (piece) {
+      const gy = ghostY(), color = SHAPES[piece.kind].color;
+      for (const [cx, cy] of piece.cells) if (gy + cy >= 0) cell(ctx, (piece.x + cx) * SIZE, (gy + cy) * SIZE, color, SIZE, 0.22);
+      for (const [cx, cy] of piece.cells) if (piece.y + cy >= 0) cell(ctx, (piece.x + cx) * SIZE, (piece.y + cy) * SIZE, color, SIZE);
+    }
+    nextCtx.clearRect(0, 0, 104, 216);
+    queue.slice(0, 3).forEach((k, i) => drawPreview(nextCtx, k, 104, 72, i * 72));
+    holdCtx.clearRect(0, 0, 104, 72);
+    holdCtx.globalAlpha = holdUsed ? 0.4 : 1;
+    drawPreview(holdCtx, hold, 104, 72);
+    holdCtx.globalAlpha = 1;
+  }
+
+  // ---- 진행 ----
+  function loop(t) {
+    if (state !== 'play') return;
+    const dt = t - (lastTime || t); lastTime = t;
+    dropTimer += dt;
+    if (dropTimer >= interval()) { dropTimer = 0; if (piece) gravity(); }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function start() {
+    board = emptyBoard(); queue = []; refill(); hold = null; holdUsed = false;
+    score = 0; lines = 0; level = 1; dropTimer = 0; lastTime = 0; state = 'play';
+    piece = spawn(); updateHud();
+    $('overlay').classList.remove('show');
+    requestAnimationFrame(loop);
+  }
+
+  function pause() {
+    if (state === 'play') { state = 'pause'; showOverlay('일시정지', '쉬는 시간도 공부의 일부입니다.', '계속 (P)'); }
+    else if (state === 'pause') { state = 'play'; $('overlay').classList.remove('show'); lastTime = 0; requestAnimationFrame(loop); }
+  }
+
+  function gameOver() {
+    state = 'over';
+    showOverlay('끝!', `점수 ${score} · ${lines}줄` + (score >= best && score > 0 ? '<br>최고 기록입니다 🎉' : ''), '다시 하기 (Enter)');
+  }
+
+  function showOverlay(title, text, button) {
+    $('ovTitle').textContent = title; $('ovText').innerHTML = text; $('ovButton').textContent = button;
+    $('overlay').classList.add('show');
+  }
+
+  $('ovButton').addEventListener('click', () => { if (state === 'pause') pause(); else start(); });
+
+  document.addEventListener('keydown', e => {
+    if (state !== 'play') {
+      // 끝난 뒤에는 Enter 로만 다시 시작한다 (바로 내리기를 연타하다 실수로 재시작하지 않게)
+      if (e.key === 'Enter' || (e.key === ' ' && state !== 'over')) { e.preventDefault(); if (state === 'pause') pause(); else start(); }
+      else if ((e.key === 'p' || e.key === 'P') && state === 'pause') pause();
+      return;
+    }
+    if (!piece) return;
+    switch (e.key) {
+      case 'ArrowLeft': move(-1); break;
+      case 'ArrowRight': move(1); break;
+      case 'ArrowDown': softDrop(); dropTimer = 0; break;
+      case 'ArrowUp': case 'x': case 'X': rotate(1); break;
+      case 'z': case 'Z': rotate(-1); break;
+      case ' ': hardDrop(); dropTimer = 0; break;
+      case 'c': case 'C': case 'Shift': holdPiece(); break;
+      case 'p': case 'P': case 'Escape': pause(); break;
+      default: return;
+    }
+    e.preventDefault();
+    draw();
+  });
+
+  // 처음 화면: 빈 판
+  board = emptyBoard(); queue = []; refill(); hold = null; holdUsed = false; piece = null; state = 'ready';
+  draw();
+})();
+</script>
+</body>
+</html>
