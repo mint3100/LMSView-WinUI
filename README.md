@@ -121,3 +121,7 @@ Set the `LMSVIEW_DATA_DIR` environment variable to use a different data folder (
 | `UI/` | Shared controls, theme, tray icon, HTML view |
 | `Strings/` | UI translations (`en`, `ja`, `zh`; Korean is the source language) |
 | `Assets/` | Icons and package images |
+
+## License
+
+[MIT](LICENSE)
